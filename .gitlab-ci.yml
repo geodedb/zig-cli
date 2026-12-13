@@ -6,32 +6,38 @@
 # supply-chain guarantees, pin to full commit SHAs. See SECURITY_GAP_ANALYSIS.md
 # NS-001 for details. Current tags are from a first-party (devnw) catalog.
 include:
+  - component: gitlab.devnw.com/platform/ci-catalog/mr-policy@v1.64.2
+    inputs:
+      image: registry.devnw.com/platform/ci-catalog/signing@sha256:405efbbaeddf74d176b399ac470d574eb92e548b2d5481f0897c50c559df798c
+  - project: platform/ci-catalog
+    file: /workflow.yml
+    ref: v1.64.2
   # Security scanning
-  - component: gitlab.com/devnw/ci-catalog/security-gitleaks@aad997d40e358eeef7ec943f761498341c37c724
+  - component: gitlab.devnw.com/platform/ci-catalog/security-gitleaks@v1.58.0
     inputs:
       tags: ["company", "linux", "x86"]
 
   # Code quality
-  - component: gitlab.com/devnw/ci-catalog/zig-format@aad997d40e358eeef7ec943f761498341c37c724
+  - component: gitlab.devnw.com/platform/ci-catalog/zig-format@v1.58.0
     inputs:
       tags: ["company", "linux", "x86"]
 
   # SBOM
-  - component: gitlab.com/devnw/ci-catalog/sbom-generate@aad997d40e358eeef7ec943f761498341c37c724
+  - component: gitlab.devnw.com/platform/ci-catalog/sbom-generate@v1.58.0
     inputs:
       tags: ["company", "linux", "x86"]
-  - component: gitlab.com/devnw/ci-catalog/sbom-scan@aad997d40e358eeef7ec943f761498341c37c724
+  - component: gitlab.devnw.com/platform/ci-catalog/sbom-scan@v1.58.0
     inputs:
       tags: ["company", "linux", "x86"]
 
   # Release
   # release-semantic: commit that ci-catalog tag v1.55.8 resolved to
   # (job-token creation of NEW releases under pipefail, SONNY-3448).
-  - component: gitlab.com/devnw/ci-catalog/release-semantic@aad997d40e358eeef7ec943f761498341c37c724
+  - component: gitlab.devnw.com/platform/ci-catalog/release-semantic@v1.58.0
     inputs:
       release_auth: job_token
       tags: ["company", "linux", "x86"]
-  - component: gitlab.com/devnw/ci-catalog/zig-version-tag-check@aad997d40e358eeef7ec943f761498341c37c724
+  - component: gitlab.devnw.com/platform/ci-catalog/zig-version-tag-check@v1.58.0
     inputs:
       tags: ["company", "linux", "x86"]
 
@@ -44,14 +50,6 @@ variables:
 # skip download on cache hit.
 default:
   interruptible: true
-  cache:
-    - key: "zig-${ZIG_VERSION}"
-      paths:
-        - "zig-${ZIG_VERSION}/"
-    - key: "zig-cache-${CI_COMMIT_REF_SLUG}"
-      paths:
-        - ".zig-cache/"
-      policy: pull-push
   tags:
     - company
     - linux
@@ -364,29 +362,6 @@ bench-regression:
   needs:
     - build
 
-# Disable merge_request_event pipelines. Jobs without rules never run in MR
-# pipelines, so the few MR-ruled jobs fail on `needs:` of jobs that are not
-# there ("error on the CI/CD configuration file"), and that failed MR pipeline
-# becomes the head pipeline that blocks auto-merge. Branch pipelines carry the
-# real jobs; evaluate those. (Same fix as devnw/zig/uuid fc0d25fd.)
-workflow:
-  auto_cancel:
-    on_job_failure: all
-    on_new_commit: interruptible
-  rules:
-    - if: '$CI_COMMIT_TAG'
-      auto_cancel:
-        on_new_commit: none
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      when: never
-    # SRE-194: validation pipelines fail fast on the first blocking job failure;
-    # these rules admit only what the next rule already admits.
-    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
-      auto_cancel:
-        on_job_failure: all
-    - when: always
-
-# SONNY-4778: tools must not redirect Git operations into this worktree.
 hook-env-regression:
   stage: lint
   image: python:3.15-slim-bookworm
